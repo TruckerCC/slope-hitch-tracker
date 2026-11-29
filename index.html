@@ -344,6 +344,38 @@
       gap: 5px;
     }
 
+    .field-wide {
+      grid-column: 1 / -1;
+    }
+
+    .custom-hours-row {
+      display: none;
+      grid-column: 1 / -1;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .custom-hours-row.visible {
+      display: grid;
+    }
+
+    .family-link-row {
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+      margin-bottom: 14px;
+    }
+
+    .family-link-field {
+      flex: 1;
+    }
+
+    .export-note {
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin: 0 0 10px;
+    }
+
     .field label {
       font-size: 0.78rem;
       font-weight: 500;
@@ -568,19 +600,30 @@
               <label for="setupDaysOffInput">Days Off Home</label>
               <input type="number" id="setupDaysOffInput" min="2" max="90" placeholder="e.g. 21" required />
             </div>
-            <div class="field">
+            <div class="field field-wide">
               <label for="setupFlyBackModeInput">Fly Up Travel Day</label>
               <select id="setupFlyBackModeInput">
                 <option value="day-before">Day before hitch starts</option>
                 <option value="same-day">First day of hitch</option>
               </select>
             </div>
-            <div class="field">
+            <div class="field field-wide">
               <label for="setupShiftInput">Shift Hours (24h)</label>
               <select id="setupShiftInput">
                 <option value="nights">Nights (17:30 – 06:30)</option>
                 <option value="days">Days (05:30 – 18:30)</option>
+                <option value="custom">Custom hours…</option>
               </select>
+            </div>
+            <div class="custom-hours-row" id="setupCustomHours">
+              <div class="field">
+                <label for="setupShiftStartInput">Shift starts</label>
+                <input type="time" id="setupShiftStartInput" />
+              </div>
+              <div class="field">
+                <label for="setupShiftEndInput">Shift ends</label>
+                <input type="time" id="setupShiftEndInput" />
+              </div>
             </div>
           </div>
 
@@ -675,6 +718,7 @@
         <h2>Upcoming Flight &amp; Hitch Dates</h2>
         <button type="button" id="exportIcsBtn" class="btn-primary">Export to Calendar (.ics)</button>
       </div>
+      <p class="export-note">Works with Google, Apple &amp; Outlook calendars.</p>
       <div class="upcoming-list" id="upcomingList"></div>
     </section>
 
@@ -697,10 +741,6 @@
       <form id="settingsForm">
         <div class="settings-grid">
           <div class="field">
-            <label for="nameInput">Name (optional, for family link)</label>
-            <input type="text" id="nameInput" placeholder="e.g. Alex" maxlength="30" />
-          </div>
-          <div class="field">
             <label for="nextHomeInput">Next Fly Home Date</label>
             <input type="date" id="nextHomeInput" required />
           </div>
@@ -712,25 +752,43 @@
             <label for="daysOffInput">Days Off Home</label>
             <input type="number" id="daysOffInput" min="2" max="90" required />
           </div>
-          <div class="field">
+          <div class="field field-wide">
             <label for="flyBackModeInput">Fly Up Travel Day</label>
             <select id="flyBackModeInput">
               <option value="day-before">Day before hitch starts</option>
               <option value="same-day">First day of hitch</option>
             </select>
           </div>
-          <div class="field">
+          <div class="field field-wide">
             <label for="shiftInput">Shift Hours (24h)</label>
             <select id="shiftInput">
               <option value="nights">Nights (17:30 – 06:30)</option>
               <option value="days">Days (05:30 – 18:30)</option>
+              <option value="custom">Custom hours…</option>
             </select>
           </div>
+          <div class="custom-hours-row" id="customHours">
+            <div class="field">
+              <label for="shiftStartInput">Shift starts</label>
+              <input type="time" id="shiftStartInput" />
+            </div>
+            <div class="field">
+              <label for="shiftEndInput">Shift ends</label>
+              <input type="time" id="shiftEndInput" />
+            </div>
+          </div>
+        </div>
+
+        <div class="family-link-row">
+          <div class="field family-link-field">
+            <label for="nameInput">Name (optional, for family link)</label>
+            <input type="text" id="nameInput" placeholder="e.g. Alex" maxlength="30" />
+          </div>
+          <button type="button" id="shareBtn">Copy Family Link</button>
         </div>
 
         <div class="settings-actions">
           <button type="submit" class="btn-primary" id="saveBtn">Save Schedule</button>
-          <button type="button" id="shareBtn">Copy Shareable Link</button>
           <button type="button" id="resetBtn">Reset Schedule</button>
           <span class="save-msg" id="saveMsg"></span>
         </div>
@@ -749,12 +807,17 @@
       daysOn: 21,
       daysOff: 21,
       flyBackMode: "day-before", // "day-before" (Tue) or "same-day" (Wed)
-      shift: "nights" // "nights" (17:30-06:30) or "days" (05:30-18:30)
+      shift: "nights", // "nights" (17:30-06:30), "days" (05:30-18:30) or "custom"
+      shiftStart: "", // custom shift start time "HH:MM"
+      shiftEnd: "" // custom shift end time "HH:MM"
     };
 
-    function getShiftInfo(shift) {
+    function getShiftInfo(shift, start, end) {
       if (shift === "days") {
         return { name: "Days", hours: "05:30–18:30" };
+      }
+      if (shift === "custom" && start && end) {
+        return { name: "Custom", hours: start + "–" + end };
       }
       return { name: "Nights", hours: "17:30–06:30" };
     }
@@ -768,7 +831,11 @@
         const urlOff = parseInt(params.get("off"), 10);
         const urlFlyback = params.get("flyback");
         const urlShift = params.get("shift");
+        const urlStart = params.get("start") || "";
+        const urlEnd = params.get("end") || "";
         const urlName = (params.get("name") || "").trim().slice(0, 30);
+        const timeOk = (t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+        const urlCustom = urlShift === "custom" && timeOk(urlStart) && timeOk(urlEnd);
         if (urlHome && /^\d{4}-\d{2}-\d{2}$/.test(urlHome) && urlOn >= 1 && urlOff >= 2) {
           return {
             personName: urlName,
@@ -776,7 +843,9 @@
             daysOn: urlOn,
             daysOff: urlOff,
             flyBackMode: urlFlyback === "same-day" ? "same-day" : "day-before",
-            shift: urlShift === "days" ? "days" : "nights"
+            shift: urlShift === "days" ? "days" : urlCustom ? "custom" : "nights",
+            shiftStart: urlCustom ? urlStart : "",
+            shiftEnd: urlCustom ? urlEnd : ""
           };
         }
       } catch (e) {
@@ -943,7 +1012,7 @@
       }
 
       const workDayNum = cyclePos - CONFIG.daysOff + 1;
-      const shiftInfo = getShiftInfo(CONFIG.shift);
+      const shiftInfo = getShiftInfo(CONFIG.shift, CONFIG.shiftStart, CONFIG.shiftEnd);
       return {
         type: "work",
         tag: "Work",
@@ -977,7 +1046,7 @@
 
       // 2) Approved workover overrides Home or Travel days
       if (base.type !== "work" && WORKOVERS.has(iso)) {
-        const shiftInfo = getShiftInfo(CONFIG.shift);
+        const shiftInfo = getShiftInfo(CONFIG.shift, CONFIG.shiftStart, CONFIG.shiftEnd);
         return {
           type: "workover",
           tag: "Workover",
@@ -1061,7 +1130,7 @@
         status.type === "home" ? "badge-home" :
         status.type === "flyback" ? "badge-flyback" : "badge-travel";
 
-      const shiftInfo = getShiftInfo(CONFIG.shift);
+      const shiftInfo = getShiftInfo(CONFIG.shift, CONFIG.shiftStart, CONFIG.shiftEnd);
       const badgeText =
         status.type === "work" ? `On Hitch • ${shiftInfo.hours}` :
         status.type === "workover" ? `Workover • ${shiftInfo.hours}` :
@@ -1291,7 +1360,7 @@
           );
         }
 
-        const shiftInfo = getShiftInfo(CONFIG.shift);
+        const shiftInfo = getShiftInfo(CONFIG.shift, CONFIG.shiftStart, CONFIG.shiftEnd);
         lines.push(
           "BEGIN:VEVENT",
           `UID:work-hitch-${firstShiftDay}@hitchtracker`,
@@ -1303,7 +1372,7 @@
         );
       }
 
-      const shiftInfo = getShiftInfo(CONFIG.shift);
+      const shiftInfo = getShiftInfo(CONFIG.shift, CONFIG.shiftStart, CONFIG.shiftEnd);
       [...WORKOVERS].sort().forEach((iso) => {
         const woDay = parseUtcDay(iso);
         lines.push(
@@ -1347,8 +1416,20 @@
       document.getElementById("daysOffInput").value = CONFIG.daysOff;
       document.getElementById("flyBackModeInput").value = CONFIG.flyBackMode;
       document.getElementById("shiftInput").value = CONFIG.shift;
+      document.getElementById("shiftStartInput").value = CONFIG.shiftStart || "";
+      document.getElementById("shiftEndInput").value = CONFIG.shiftEnd || "";
+      toggleCustomHours("shiftInput", "customHours");
       updatePresetHighlight();
     }
+
+    function toggleCustomHours(selectId, rowId) {
+      const sel = document.getElementById(selectId);
+      const row = document.getElementById(rowId);
+      if (sel && row) row.classList.toggle("visible", sel.value === "custom");
+    }
+
+    document.getElementById("setupShiftInput").addEventListener("change", () => toggleCustomHours("setupShiftInput", "setupCustomHours"));
+    document.getElementById("shiftInput").addEventListener("change", () => toggleCustomHours("shiftInput", "customHours"));
 
     document.querySelectorAll("#settingsCard .preset-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1375,6 +1456,16 @@
       const offVal = parseInt(document.getElementById("setupDaysOffInput").value, 10);
       const modeVal = document.getElementById("setupFlyBackModeInput").value;
       const shiftVal = document.getElementById("setupShiftInput").value;
+      let startVal = "";
+      let endVal = "";
+      if (shiftVal === "custom") {
+        startVal = document.getElementById("setupShiftStartInput").value;
+        endVal = document.getElementById("setupShiftEndInput").value;
+        if (!startVal || !endVal) {
+          document.getElementById("setupMsg").textContent = "Please enter both custom shift times.";
+          return;
+        }
+      }
 
       if (!dateVal) {
         document.getElementById("setupMsg").textContent = "Please pick your next Fly Home date.";
@@ -1391,7 +1482,9 @@
         daysOn: onVal,
         daysOff: offVal,
         flyBackMode: modeVal,
-        shift: shiftVal
+        shift: shiftVal,
+        shiftStart: startVal,
+        shiftEnd: endVal
       };
       saveConfig(CONFIG);
       syncFormFromConfig();
@@ -1418,6 +1511,16 @@
       const offVal = parseInt(document.getElementById("daysOffInput").value, 10);
       const modeVal = document.getElementById("flyBackModeInput").value;
       const shiftVal = document.getElementById("shiftInput").value;
+      let startVal = "";
+      let endVal = "";
+      if (shiftVal === "custom") {
+        startVal = document.getElementById("shiftStartInput").value;
+        endVal = document.getElementById("shiftEndInput").value;
+        if (!startVal || !endVal) {
+          showSaveMessage("Please enter both custom shift times.");
+          return;
+        }
+      }
 
       if (!dateVal) {
         showSaveMessage("Please pick your next Fly Home date first.");
@@ -1434,7 +1537,9 @@
         daysOn: onVal,
         daysOff: offVal,
         flyBackMode: modeVal,
-        shift: shiftVal
+        shift: shiftVal,
+        shiftStart: startVal,
+        shiftEnd: endVal
       };
       saveConfig(CONFIG);
       updateSetupVisibility();
@@ -1457,6 +1562,13 @@
         url.searchParams.delete("name");
       }
       url.searchParams.set("shift", CONFIG.shift);
+      if (CONFIG.shift === "custom" && CONFIG.shiftStart && CONFIG.shiftEnd) {
+        url.searchParams.set("start", CONFIG.shiftStart);
+        url.searchParams.set("end", CONFIG.shiftEnd);
+      } else {
+        url.searchParams.delete("start");
+        url.searchParams.delete("end");
+      }
       if (WORKOVERS.size > 0) {
         url.searchParams.set("wo", [...WORKOVERS].sort().join(","));
       } else {
@@ -1487,10 +1599,10 @@
         } else {
           copyTextFallback(shareUrl);
         }
-        showSaveMessage("Shareable link copied!");
+        showSaveMessage("Family link copied!");
       } catch (e) {
         copyTextFallback(shareUrl);
-        showSaveMessage("Shareable link copied!");
+        showSaveMessage("Family link copied!");
       }
     });
 
@@ -1505,6 +1617,7 @@
       document.querySelectorAll(".setup-preset-btn").forEach((b) => b.classList.remove("active"));
       document.getElementById("setupMsg").textContent = "";
       syncFormFromConfig();
+      toggleCustomHours("setupShiftInput", "setupCustomHours");
       renderWorkoverCount();
       updateSetupVisibility();
     });
