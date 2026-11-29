@@ -417,6 +417,33 @@
       color: #dbeafe;
     }
 
+    .setup-screen {
+      width: 100%;
+    }
+
+    .setup-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px 22px;
+    }
+
+    .setup-card h2 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .setup-card p {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 18px;
+    }
+
+    .is-hidden {
+      display: none !important;
+    }
+
     /* Upcoming Rotations Card */
     .upcoming-card {
       background: var(--card);
@@ -512,11 +539,65 @@
       <h1>Slope Hitch Tracker</h1>
     </header>
 
+    <!-- First-Time Setup Screen (shown only if no saved schedule & no URL link) -->
+    <section class="setup-screen is-hidden" id="setupScreen">
+      <div class="setup-card">
+        <h2>Set Up Your Rotation</h2>
+        <p>Enter your hitch details below to build your personal calendar. Everything saves privately in your browser.</p>
+
+        <div class="preset-row">
+          <span class="preset-label">Quick Presets:</span>
+          <button type="button" class="setup-preset-btn preset-btn" data-on="21" data-off="21">21 / 21 (3w / 3w)</button>
+          <button type="button" class="setup-preset-btn preset-btn" data-on="28" data-off="14">28 / 14 (4w / 2w)</button>
+          <button type="button" class="setup-preset-btn preset-btn" data-on="28" data-off="28">28 / 28 (4w / 4w)</button>
+          <button type="button" class="setup-preset-btn preset-btn" data-on="20" data-off="10">20 / 10</button>
+          <button type="button" class="setup-preset-btn preset-btn" data-on="14" data-off="14">14 / 14 (2w / 2w)</button>
+        </div>
+
+        <form id="setupForm">
+          <div class="settings-grid">
+            <div class="field">
+              <label for="setupNextHomeInput">Next Fly Home Date</label>
+              <input type="date" id="setupNextHomeInput" required />
+            </div>
+            <div class="field">
+              <label for="setupDaysOnInput">Days On Hitch</label>
+              <input type="number" id="setupDaysOnInput" min="1" max="90" placeholder="e.g. 21" required />
+            </div>
+            <div class="field">
+              <label for="setupDaysOffInput">Days Off Home</label>
+              <input type="number" id="setupDaysOffInput" min="2" max="90" placeholder="e.g. 21" required />
+            </div>
+            <div class="field">
+              <label for="setupFlyBackModeInput">Fly Up Travel Day</label>
+              <select id="setupFlyBackModeInput">
+                <option value="day-before">Day before hitch starts</option>
+                <option value="same-day">First day of hitch</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="setupShiftInput">Shift Hours (24h)</label>
+              <select id="setupShiftInput">
+                <option value="nights">Nights (17:30 – 06:30)</option>
+                <option value="days">Days (05:30 – 18:30)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="settings-actions">
+            <button type="submit" class="btn-primary" id="startTrackingBtn">Save &amp; Start Tracking</button>
+            <span class="save-msg" id="setupMsg"></span>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <div id="appMain">
     <!-- Part 1: Today's Status -->
     <section class="status-card" id="statusCard"></section>
 
     <!-- Part 2: Monthly Calendar -->
-    <section class="calendar-card">
+    <section class="calendar-card" id="calendarCard">
       <div class="calendar-nav">
         <h2 id="monthLabel"></h2>
         <div class="nav-buttons">
@@ -564,7 +645,7 @@
     </section>
 
     <!-- Part 3: Approved Workovers -->
-    <section class="settings-card">
+    <section class="settings-card" id="workoversCard">
       <div class="settings-header">
         <h2>Approved Workovers</h2>
         <span class="settings-note" id="workoverCount">0 days logged</span>
@@ -589,7 +670,7 @@
     </section>
 
     <!-- Part 4: Upcoming Hitches & Flight Dates -->
-    <section class="upcoming-card">
+    <section class="upcoming-card" id="upcomingCard">
       <div class="upcoming-header">
         <h2>Upcoming Flight &amp; Hitch Dates</h2>
         <button type="button" id="exportIcsBtn" class="btn-primary">Export to Calendar (.ics)</button>
@@ -597,10 +678,10 @@
       <div class="upcoming-list" id="upcomingList"></div>
     </section>
 
-    <!-- Part 4: Interactive Schedule Settings -->
-    <section class="settings-card">
+    <!-- Part 5: Interactive Schedule Settings -->
+    <section class="settings-card" id="settingsCard">
       <div class="settings-header">
-        <h2>Schedule Settings</h2>
+        <h2 id="settingsTitle">Schedule Settings</h2>
         <span class="settings-note">Saves automatically in your browser</span>
       </div>
 
@@ -648,13 +729,14 @@
         </div>
 
         <div class="settings-actions">
-          <button type="submit" class="btn-primary">Save Schedule</button>
+          <button type="submit" class="btn-primary" id="saveBtn">Save Schedule</button>
           <button type="button" id="shareBtn">Copy Shareable Link</button>
-          <button type="button" id="resetBtn">Reset to 21/21 Default</button>
+          <button type="button" id="resetBtn">Reset Schedule</button>
           <span class="save-msg" id="saveMsg"></span>
         </div>
       </form>
     </section>
+    </div>
   </div>
 
   <script>
@@ -663,7 +745,7 @@
     const WORKOVER_KEY = "hitch_tracker_workovers_v1";
     const DEFAULT_CONFIG = {
       personName: "",
-      nextHomeDate: "2026-12-09", // Wednesday you fly home
+      nextHomeDate: "",
       daysOn: 21,
       daysOff: 21,
       flyBackMode: "day-before", // "day-before" (Tue) or "same-day" (Wed)
@@ -759,6 +841,45 @@
 
     let CONFIG = loadConfig();
     let WORKOVERS = loadWorkovers();
+
+    function hasUrlSchedule() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const urlHome = params.get("home");
+        const urlOn = parseInt(params.get("on"), 10);
+        const urlOff = parseInt(params.get("off"), 10);
+        return Boolean(urlHome && /^\d{4}-\d{2}-\d{2}$/.test(urlHome) && urlOn >= 1 && urlOff >= 2);
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function hasSavedSchedule() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        return Boolean(
+          parsed &&
+          parsed.nextHomeDate &&
+          /^\d{4}-\d{2}-\d{2}$/.test(parsed.nextHomeDate) &&
+          Number(parsed.daysOn) >= 1 &&
+          Number(parsed.daysOff) >= 2
+        );
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function isConfigured() {
+      return hasUrlSchedule() || hasSavedSchedule();
+    }
+
+    function updateSetupVisibility() {
+      const ready = isConfigured();
+      document.getElementById("setupScreen").classList.toggle("is-hidden", ready);
+      document.getElementById("appMain").classList.toggle("is-hidden", !ready);
+    }
 
     // Helper: Convert YYYY-MM-DD into a UTC day number (avoids timezone/DST drift)
     function parseUtcDay(dateStr) {
@@ -1212,7 +1333,7 @@
 
     // 8. SETTINGS FORM CONTROLS & PRESETS
     function updatePresetHighlight() {
-      document.querySelectorAll(".preset-btn").forEach((btn) => {
+      document.querySelectorAll("#settingsCard .preset-btn").forEach((btn) => {
         const on = parseInt(btn.dataset.on, 10);
         const off = parseInt(btn.dataset.off, 10);
         btn.classList.toggle("active", on === CONFIG.daysOn && off === CONFIG.daysOff);
@@ -1229,12 +1350,56 @@
       updatePresetHighlight();
     }
 
-    document.querySelectorAll(".preset-btn").forEach((btn) => {
+    document.querySelectorAll("#settingsCard .preset-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.getElementById("daysOnInput").value = btn.dataset.on;
         document.getElementById("daysOffInput").value = btn.dataset.off;
         document.getElementById("settingsForm").dispatchEvent(new Event("submit"));
       });
+    });
+
+    // Setup screen preset buttons (fill inputs without auto-submitting before date is picked)
+    document.querySelectorAll(".setup-preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById("setupDaysOnInput").value = btn.dataset.on;
+        document.getElementById("setupDaysOffInput").value = btn.dataset.off;
+        document.querySelectorAll(".setup-preset-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+      });
+    });
+
+    document.getElementById("setupForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const dateVal = document.getElementById("setupNextHomeInput").value;
+      const onVal = parseInt(document.getElementById("setupDaysOnInput").value, 10);
+      const offVal = parseInt(document.getElementById("setupDaysOffInput").value, 10);
+      const modeVal = document.getElementById("setupFlyBackModeInput").value;
+      const shiftVal = document.getElementById("setupShiftInput").value;
+
+      if (!dateVal) {
+        document.getElementById("setupMsg").textContent = "Please pick your next Fly Home date.";
+        document.getElementById("setupNextHomeInput").focus();
+        return;
+      }
+      if (isNaN(onVal) || isNaN(offVal) || onVal < 1 || offVal < 2) {
+        return;
+      }
+
+      CONFIG = {
+        personName: "",
+        nextHomeDate: dateVal,
+        daysOn: onVal,
+        daysOff: offVal,
+        flyBackMode: modeVal,
+        shift: shiftVal
+      };
+      saveConfig(CONFIG);
+      syncFormFromConfig();
+      updateSetupVisibility();
+      renderWorkoverCount();
+      renderStatus();
+      renderCalendar();
+      renderUpcoming();
     });
 
     function showSaveMessage(text) {
@@ -1254,7 +1419,12 @@
       const modeVal = document.getElementById("flyBackModeInput").value;
       const shiftVal = document.getElementById("shiftInput").value;
 
-      if (!dateVal || isNaN(onVal) || isNaN(offVal) || onVal < 1 || offVal < 2) {
+      if (!dateVal) {
+        showSaveMessage("Please pick your next Fly Home date first.");
+        document.getElementById("nextHomeInput").focus();
+        return;
+      }
+      if (isNaN(onVal) || isNaN(offVal) || onVal < 1 || offVal < 2) {
         return;
       }
 
@@ -1267,6 +1437,7 @@
         shift: shiftVal
       };
       saveConfig(CONFIG);
+      updateSetupVisibility();
       updatePresetHighlight();
       renderStatus();
       renderCalendar();
@@ -1325,12 +1496,17 @@
 
     document.getElementById("resetBtn").addEventListener("click", () => {
       CONFIG = { ...DEFAULT_CONFIG };
-      saveConfig(CONFIG);
+      WORKOVERS = new Set();
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(WORKOVER_KEY);
+      } catch (e) {}
+      document.getElementById("setupForm").reset();
+      document.querySelectorAll(".setup-preset-btn").forEach((b) => b.classList.remove("active"));
+      document.getElementById("setupMsg").textContent = "";
       syncFormFromConfig();
-      renderStatus();
-      renderCalendar();
-      renderUpcoming();
-      showSaveMessage("Reset to 21/21 default.");
+      renderWorkoverCount();
+      updateSetupVisibility();
     });
 
     // 9. WORKOVER FORM CONTROLS
@@ -1385,10 +1561,13 @@
 
     // Initial render when page loads
     syncFormFromConfig();
-    renderWorkoverCount();
-    renderStatus();
-    renderCalendar();
-    renderUpcoming();
+    updateSetupVisibility();
+    if (isConfigured()) {
+      renderWorkoverCount();
+      renderStatus();
+      renderCalendar();
+      renderUpcoming();
+    }
   </script>
 </body>
 </html>
